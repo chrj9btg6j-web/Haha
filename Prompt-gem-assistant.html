@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生成式動畫 Prompt 精準構建器</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;600&family=JetBrains+Mono:wght@300;400;600&family=Space+Grotesk:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #c8ff00;
+    --accent2: #00d4ff;
+    --accent3: #ff6b35;
+    --text: #e8e8f0;
+    --muted: #5a5a7a;
+    --highlight: rgba(200, 255, 0, 0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(200,255,0,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,255,0,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: gridDrift 20s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @keyframes gridDrift {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(60px); }
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 60px;
+  }
+
+  .badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 4px 14px;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 300;
+    line-height: 1.2;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    font-size: 14px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 1px;
+  }
+
+  /* Framework diagram */
+  .framework {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+    margin-bottom: 48px;
+    border: 1px solid var(--border);
+  }
+
+  .fw-block {
+    background: var(--surface);
+    padding: 16px 12px;
+    text-align: center;
+    transition: background 0.2s;
+    cursor: default;
+  }
+
+  .fw-block:hover { background: var(--highlight); }
+
+  .fw-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+
+  .fw-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .fw-sub {
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  /* Builder sections */
+  .builder {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-bottom: 32px;
+  }
+
+  @media (max-width: 768px) {
+    .builder { grid-template-columns: 1fr; }
+    .framework { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 24px;
+  }
+
+  .card-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-label::before {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 6px;
+    background: var(--accent);
+  }
+
+  .card h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 16px;
+    font-family: 'Noto Serif TC', serif;
+  }
+
+  .option-group {
+    margin-bottom: 16px;
+  }
+
+  .option-group label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 600;
+  }
+
+  .chip.active-blue {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    color: #000;
+    font-weight: 600;
+  }
+
+  .chip.active-orange {
+    background: var(--accent3);
+    border-color: var(--accent3);
+    color: #000;
+    font-weight: 600;
+  }
+
+  input[type="text"], textarea {
+    width: 100%;
+    background: #0d0d14;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    resize: vertical;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    border-color: var(--accent);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    margin: 6px 0;
+  }
+
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .range-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    min-width: 32px;
+    text-align: right;
+  }
+
+  /* Output area */
+  .output-section {
+    border: 1px solid var(--accent);
+    background: var(--surface);
+    padding: 28px;
+    margin-bottom: 32px;
+    position: relative;
+  }
+
+  .output-section::before {
+    content: 'GENERATED PROMPT';
+    position: absolute;
+    top: -1px;
+    left: 20px;
+    background: var(--bg);
+    padding: 0 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--accent);
+  }
+
+  .prompt-display {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .prompt-display .tag { color: var(--accent); }
+  .prompt-display .val { color: var(--accent2); }
+  .prompt-display .sep { color: var(--muted); }
+
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .btn {
+    padding: 10px 24px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    font-weight: 700;
+  }
+
+  .btn-primary:hover { background: #b0e600; }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+
+  .btn-secondary:hover {
+    background: var(--highlight);
+  }
+
+  .btn-copy {
+    background: transparent;
+    color: var(--accent2);
+    border: 1px solid var(--accent2);
+  }
+
+  .btn-copy:hover { background: rgba(0,212,255,0.08); }
+
+  /* Template examples */
+  .examples {
+    margin-bottom: 40px;
+  }
+
+  .examples h2 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 20px;
+    font-weight: 300;
+    margin-bottom: 20px;
+    color: var(--muted);
+  }
+
+  .examples h2 span { color: var(--text); }
+
+  .example-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  @media (max-width: 768px) {
+    .example-grid { grid-template-columns: 1fr; }
+  }
+
+  .example-card {
+    border: 1px solid var(--border);
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+  }
+
+  .example-card:hover {
+    border-color: var(--accent);
+    background: var(--highlight);
+  }
+
+  .example-card .ex-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .example-card .ex-desc {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Tooltip help */
+  .help-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+
+  .help-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(255,255,255,0.03);
+    padding: 2px 8px;
+    border-radius: 2px;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 32px 0;
+  }
+
+  .copy-feedback {
+    display: none;
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 8px 0;
+  }
+
+  .copy-feedback.show { display: block; }
+
+  /* Structure guide */
+  .guide {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent3);
+    padding: 20px 24px;
+    margin-bottom: 32px;
+  }
+
+  .guide h3 {
+    font-size: 13px;
+    color: var(--accent3);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 2px;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+
+  .guide-items {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  @media (max-width: 600px) {
+    .guide-items { grid-template-columns: 1fr; }
+  }
+
+  .guide-item {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .guide-item strong {
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="badge">Generative Animation · Prompt Framework</div>
+    <h1>生成式動畫<br><span>精準 Prompt 構建系統</span></h1>
+    <p class="subtitle">// 點對點執行 · 零歧義表達 · 模型可解析結構</p>
+  </header>
+
+  <!-- 5-Layer Framework -->
+  <div class="framework">
+    <div class="fw-block">
+      <div class="fw-num">01</div>
+      <div class="fw-title">主體 Subject</div>
+      <div class="fw-sub">What moves?<br>描述運動對象</div>
+    </div>
+    <div class="fw-block">
+      <div class="fw-num">02</div>
+      <div class="fw-title">運動 Motion</div>
+      <div class="fw-sub">How does it move?<br>軌跡與曲線</div>
+    </div>
+    <div class="fw-block">
+      <div class="fw-num">03</div>
+      <div class="fw-title">時序 Timing</div>
+      <div class="fw-sub">When & duration<br>節奏與延遲</div>
+    </div>
+    <div class="fw-block">
+      <div class="fw-num">04</div>
+      <div class="fw-title">視感 Visual</div>
+      <div class="fw-sub">Style & render<br>渲染風格</div>
+    </div>
+    <div class="fw-block">
+      <div class="fw-num">05</div>
+      <div class="fw-title">輸出 Output</div>
+      <div class="fw-sub">Format & tech<br>目標格式</div>
+    </div>
+  </div>
+
+  <!-- Structure guide -->
+  <div class="guide">
+    <h3>▸ Prompt 精準原則</h3>
+    <div class="guide-items">
+      <div class="guide-item"><strong>具體數值優先</strong> — 不說「緩慢移動」，說「2秒內以 ease-out 移動 80px」</div>
+      <div class="guide-item"><strong>空間坐標明確</strong> — 指定起點終點：「從畫面左側 -100px 移至 x:50%」</div>
+      <div class="guide-item"><strong>分層描述</strong> — 每個元素獨立說明，避免混合描述多個物件</div>
+      <div class="guide-item"><strong>觸發條件</strong> — 明確說明何時觸發：「頁面載入 0.5s 後」或「hover 時」</div>
+      <div class="guide-item"><strong>緩動函數</strong> — 明確指定：ease-in-out / spring / cubic-bezier(0.4,0,0.2,1)</div>
+      <div class="guide-item"><strong>循環條件</strong> — 說明次數：「單次」「無限循環」「3次後停止」</div>
+    </div>
+  </div>
+
+  <!-- Builder -->
+  <div class="builder">
+
+    <!-- Left: Subject & Motion -->
+    <div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-label">Layer 01 — 主體定義</div>
+        <div class="option-group">
+          <label>元素類型</label>
+          <div class="chip-row" id="chips-element">
+            <div class="chip active" onclick="selectChip(this,'element')">粒子群</div>
+            <div class="chip" onclick="selectChip(this,'element')">文字字元</div>
+            <div class="chip" onclick="selectChip(this,'element')">幾何形狀</div>
+            <div class="chip" onclick="selectChip(this,'element')">路徑線條</div>
+            <div class="chip" onclick="selectChip(this,'element')">圖層蒙版</div>
+            <div class="chip" onclick="selectChip(this,'element')">數據圖表</div>
+            <div class="chip" onclick="selectChip(this,'element')">自訂</div>
+          </div>
+        </div>
+        <div class="option-group" id="custom-element-wrap" style="display:none;">
+          <label>自訂描述</label>
+          <input type="text" id="custom-element" placeholder="e.g. SVG path of a circuit board trace">
+        </div>
+        <div class="option-group">
+          <label>數量 / 密度</label>
+          <div class="chip-row" id="chips-count">
+            <div class="chip active" onclick="selectChip(this,'count')">單一</div>
+            <div class="chip" onclick="selectChip(this,'count')">少量 (3–10)</div>
+            <div class="chip" onclick="selectChip(this,'count')">中量 (20–50)</div>
+            <div class="chip" onclick="selectChip(this,'count')">大量 (100+)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Layer 02 — 運動描述</div>
+        <div class="option-group">
+          <label>運動類型</label>
+          <div class="chip-row" id="chips-motion">
+            <div class="chip active" onclick="selectChip(this,'motion')">位移 translate</div>
+            <div class="chip" onclick="selectChip(this,'motion')">縮放 scale</div>
+            <div class="chip" onclick="selectChip(this,'motion')">旋轉 rotate</div>
+            <div class="chip" onclick="selectChip(this,'motion')">淡入淡出 fade</div>
+            <div class="chip" onclick="selectChip(this,'motion')">路徑跟隨</div>
+            <div class="chip" onclick="selectChip(this,'motion')">物理彈跳</div>
+            <div class="chip" onclick="selectChip(this,'motion')">波浪波動</div>
+            <div class="chip" onclick="selectChip(this,'motion')">爆炸擴散</div>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>緩動曲線 (Easing)</label>
+          <div class="chip-row" id="chips-easing">
+            <div class="chip" onclick="selectChip(this,'easing')">linear</div>
+            <div class="chip active" onclick="selectChip(this,'easing')">ease-out</div>
+            <div class="chip" onclick="selectChip(this,'easing')">ease-in-out</div>
+            <div class="chip" onclick="selectChip(this,'easing')">spring</div>
+            <div class="chip" onclick="selectChip(this,'easing')">bounce</div>
+            <div class="chip" onclick="selectChip(this,'easing')">cubic-bezier</div>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>移動方向 / 路徑</label>
+          <input type="text" id="motion-path" placeholder="e.g. 從 x:-200 y:0 → x:0 y:0，弧形軌跡 curve:40px">
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Timing & Visual -->
+    <div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-label">Layer 03 — 時序控制</div>
+        <div class="option-group">
+          <label>動畫時長 (Duration)</label>
+          <div class="range-row">
+            <input type="range" id="duration" min="0.1" max="5" step="0.1" value="1.2" oninput="updateRange('duration','dur-val','s')">
+            <span class="range-val" id="dur-val">1.2s</span>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>延遲觸發 (Delay)</label>
+          <div class="range-row">
+            <input type="range" id="delay" min="0" max="3" step="0.1" value="0.3" oninput="updateRange('delay','delay-val','s')">
+            <span class="range-val" id="delay-val">0.3s</span>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>交錯延遲 (Stagger)</label>
+          <div class="range-row">
+            <input type="range" id="stagger" min="0" max="0.5" step="0.02" value="0.08" oninput="updateRange('stagger','stagger-val','s')">
+            <span class="range-val" id="stagger-val">0.08s</span>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>觸發條件</label>
+          <div class="chip-row" id="chips-trigger">
+            <div class="chip active" onclick="selectChip(this,'trigger')">頁面載入</div>
+            <div class="chip" onclick="selectChip(this,'trigger')">scroll進入視窗</div>
+            <div class="chip" onclick="selectChip(this,'trigger')">hover</div>
+            <div class="chip" onclick="selectChip(this,'trigger')">click</div>
+            <div class="chip" onclick="selectChip(this,'trigger')">自動循環</div>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>循環設定</label>
+          <div class="chip-row" id="chips-loop">
+            <div class="chip active" onclick="selectChip(this,'loop')">單次執行</div>
+            <div class="chip" onclick="selectChip(this,'loop')">無限循環</div>
+            <div class="chip" onclick="selectChip(this,'loop')">N次後停止</div>
+            <div class="chip" onclick="selectChip(this,'loop')">ping-pong</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Layer 04–05 — 視感 & 輸出</div>
+        <div class="option-group">
+          <label>視覺風格</label>
+          <div class="chip-row" id="chips-style">
+            <div class="chip active" onclick="selectChip(this,'style')">極簡線條</div>
+            <div class="chip" onclick="selectChip(this,'style')">光暈 glow</div>
+            <div class="chip" onclick="selectChip(this,'style')">霓虹 neon</div>
+            <div class="chip" onclick="selectChip(this,'style')">粒子光點</div>
+            <div class="chip" onclick="selectChip(this,'style')">玻璃擬態</div>
+            <div class="chip" onclick="selectChip(this,'style')">黑白高對比</div>
+            <div class="chip" onclick="selectChip(this,'style')">扁平幾何</div>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>輸出技術棧</label>
+          <div class="chip-row" id="chips-tech">
+            <div class="chip active" onclick="selectChip(this,'tech')">CSS Animation</div>
+            <div class="chip" onclick="selectChip(this,'tech')">GSAP</div>
+            <div class="chip" onclick="selectChip(this,'tech')">Framer Motion</div>
+            <div class="chip" onclick="selectChip(this,'tech')">Canvas API</div>
+            <div class="chip" onclick="selectChip(this,'tech')">Three.js</div>
+            <div class="chip" onclick="selectChip(this,'tech')">Lottie JSON</div>
+            <div class="chip" onclick="selectChip(this,'tech')">SVG SMIL</div>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>補充需求 (Optional)</label>
+          <textarea id="extra-notes" rows="3" placeholder="e.g. 需支援 prefers-reduced-motion；輸出需含完整 HTML 可直接運行；顏色使用 #c8ff00 主色調"></textarea>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Generate button -->
+  <div style="text-align:center; margin-bottom:32px;">
+    <button class="btn btn-primary" onclick="generatePrompt()">▶ 生成精準 Prompt</button>
+  </div>
+
+  <!-- Output -->
+  <div class="output-section" id="output-section">
+    <div class="prompt-display" id="prompt-output">
+按下「生成精準 Prompt」後，系統將根據你的選擇輸出結構化、可直接貼入 AI 的動畫 Prompt。
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-copy" onclick="copyPrompt()">⎘ 複製 Prompt</button>
+      <button class="btn btn-secondary" onclick="resetAll()">↺ 重設</button>
+    </div>
+    <div class="copy-feedback" id="copy-feedback">✓ 已複製至剪貼簿</div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- Example templates -->
+  <div class="examples">
+    <h2>快速<span>範本套用</span></h2>
+    <div class="example-grid">
+      <div class="example-card" onclick="applyTemplate('particles')">
+        <div class="ex-title">✦ 粒子爆炸展開</div>
+        <div class="ex-desc">100+ 粒子從中心爆炸散射，spring 緩動，霓虹風格，Canvas API</div>
+      </div>
+      <div class="example-card" onclick="applyTemplate('text')">
+        <div class="ex-title">▸ 文字逐字飛入</div>
+        <div class="ex-desc">字元從下方位移 + fade-in，交錯 0.06s，scroll觸發，Framer Motion</div>
+      </div>
+      <div class="example-card" onclick="applyTemplate('path')">
+        <div class="ex-title">◎ SVG 路徑描繪</div>
+        <div class="ex-desc">筆跡描繪動畫，stroke-dashoffset，ease-in-out，3秒完成，SVG SMIL</div>
+      </div>
+      <div class="example-card" onclick="applyTemplate('wave')">
+        <div class="ex-title">∿ 波浪流動背景</div>
+        <div class="ex-desc">多層 sine 波疊加，無限循環，玻璃擬態，CSS Animation</div>
+      </div>
+      <div class="example-card" onclick="applyTemplate('morph')">
+        <div class="ex-title">⬡ 形態變換 Morph</div>
+        <div class="ex-desc">幾何形狀間 morphing，cubic-bezier，click觸發，GSAP MorphSVGPlugin</div>
+      </div>
+      <div class="example-card" onclick="applyTemplate('counter')">
+        <div class="ex-title">▣ 數字滾動計數</div>
+        <div class="ex-desc">數據從 0 計數到目標值，easeOut，scroll觸發，GSAP CountTo</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const state = {
+  element: '粒子群',
+  count: '單一',
+  motion: '位移 translate',
+  easing: 'ease-out',
+  trigger: '頁面載入',
+  loop: '單次執行',
+  style: '極簡線條',
+  tech: 'CSS Animation'
+};
+
+function selectChip(el, group) {
+  const siblings = document.querySelectorAll(`#chips-${group} .chip`);
+  siblings.forEach(c => c.classList.remove('active','active-blue','active-orange'));
+  el.classList.add('active');
+  state[group] = el.textContent.trim();
+
+  if (group === 'element') {
+    document.getElementById('custom-element-wrap').style.display =
+      state.element === '自訂' ? 'block' : 'none';
+  }
+}
+
+function updateRange(id, valId, unit) {
+  const v = document.getElementById(id).value;
+  document.getElementById(valId).textContent = v + unit;
+}
+
+function getVal(id) { return document.getElementById(id).value; }
+
+function generatePrompt() {
+  const dur = getVal('duration');
+  const del = getVal('delay');
+  const stag = getVal('stagger');
+  const path = getVal('motion-path') || '從起始位置移動至目標位置';
+  const notes = getVal('extra-notes');
+  const customEl = state.element === '自訂' ? (getVal('custom-element') || '自訂元素') : state.element;
+
+  const prompt = `## 生成式動畫需求 Prompt
+
+### [主體 Subject]
+- 動畫元素：${customEl}
+- 數量規模：${state.count}
+- 元素狀態：靜止 → 動畫結束後保持最終位置
+
+### [運動 Motion]
+- 運動類型：${state.motion}
+- 空間路徑：${path}
+- 緩動函數：${state.easing}
+  ${state.easing === 'cubic-bezier' ? '→ 建議值：cubic-bezier(0.4, 0, 0.2, 1)' : ''}
+  ${state.easing === 'spring' ? '→ 建議值：stiffness: 120, damping: 14, mass: 1' : ''}
+
+### [時序 Timing]
+- 動畫時長：${dur}s
+- 觸發延遲：${del}s（觸發條件滿足後等待 ${del} 秒開始）
+- 交錯延遲：${stag}s per item（每個元素依序延遲 ${stag}s）
+- 觸發條件：${state.trigger}
+- 循環設定：${state.loop}
+
+### [視感 Visual]
+- 渲染風格：${state.style}
+- 色彩處理：與現有設計系統保持一致，除非特別指定
+- 效能要求：優先使用 transform / opacity（GPU加速），避免觸發 layout reflow
+
+### [輸出 Output]
+- 技術棧：${state.tech}
+- 程式碼要求：
+  · 輸出完整可執行程式碼，含 HTML/CSS/JS 結構
+  · 加入必要的 fallback 處理
+  · 程式碼需含簡短中文註解說明關鍵參數
+  · 關鍵數值（時長、距離、顏色）使用 CSS 變數或常數定義，方便修改
+${notes ? `\n### [補充需求]\n${notes}` : ''}
+
+### [驗收標準]
+執行後應達到：
+1. 動畫在 ${state.trigger} 時精確觸發
+2. 運動軌跡符合 ${state.motion} 描述，無多餘抖動
+3. 緩動手感符合 ${state.easing}
+4. 多元素時交錯延遲 ${stag}s 可見且均勻`;
+
+  const display = document.getElementById('prompt-output');
+  display.innerHTML = escapeHtml(prompt)
+    .replace(/(##.*)/g, '<span class="tag">$1</span>')
+    .replace(/(###\s\[.*?\])/g, '<span class="tag">$1</span>')
+    .replace(/·\s(.*)/g, '· <span class="val">$1</span>');
+
+  window._generatedPrompt = prompt;
+}
+
+function escapeHtml(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function copyPrompt() {
+  if (!window._generatedPrompt) return;
+  navigator.clipboard.writeText(window._generatedPrompt).then(() => {
+    const fb = document.getElementById('copy-feedback');
+    fb.classList.add('show');
+    setTimeout(() => fb.classList.remove('show'), 2000);
+  });
+}
+
+function resetAll() {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  document.querySelectorAll('#chips-element .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-count .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-motion .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-easing .chip')[1].classList.add('active');
+  document.querySelectorAll('#chips-trigger .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-loop .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-style .chip')[0].classList.add('active');
+  document.querySelectorAll('#chips-tech .chip')[0].classList.add('active');
+  Object.assign(state, {
+    element:'粒子群', count:'單一', motion:'位移 translate',
+    easing:'ease-out', trigger:'頁面載入', loop:'單次執行',
+    style:'極簡線條', tech:'CSS Animation'
+  });
+  ['duration','delay','stagger'].forEach(id => {
+    const el = document.getElementById(id);
+    const defaults = {duration:'1.2',delay:'0.3',stagger:'0.08'};
+    const units = {duration:'s',delay:'s',stagger:'s'};
+    const valIds = {duration:'dur-val',delay:'delay-val',stagger:'stagger-val'};
+    el.value = defaults[id];
+    document.getElementById(valIds[id]).textContent = defaults[id] + units[id];
+  });
+  ['motion-path','extra-notes','custom-element'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('custom-element-wrap').style.display = 'none';
+  document.getElementById('prompt-output').textContent =
+    '按下「生成精準 Prompt」後，系統將根據你的選擇輸出結構化、可直接貼入 AI 的動畫 Prompt。';
+  window._generatedPrompt = null;
+}
+
+const templates = {
+  particles: {
+    element:'粒子群', count:'大量 (100+)', motion:'爆炸擴散', easing:'spring',
+    trigger:'頁面載入', loop:'單次執行', style:'霓虹 neon', tech:'Canvas API',
+    path:'從畫面中心 (50vw, 50vh) 向四面爆炸散射，半徑 0 → 200~400px（隨機），夾角均勻分布 360°',
+    dur:'1.8', del:'0.2', stag:'0',
+    notes:'粒子大小隨機 2–6px；透明度從 1 → 0 同步淡出；顏色使用 #c8ff00 → #00d4ff 漸變'
+  },
+  text: {
+    element:'文字字元', count:'少量 (3–10)', motion:'位移 translate',
+    easing:'ease-out', trigger:'scroll進入視窗', loop:'單次執行',
+    style:'極簡線條', tech:'Framer Motion',
+    path:'每個字元從 y:+40px, opacity:0 → y:0, opacity:1',
+    dur:'0.6', del:'0', stag:'0.06',
+    notes:'使用 Framer Motion variants + staggerChildren；字元需先拆分為 span 陣列'
+  },
+  path: {
+    element:'路徑線條', count:'單一', motion:'路徑跟隨', easing:'ease-in-out',
+    trigger:'頁面載入', loop:'單次執行', style:'極簡線條', tech:'SVG SMIL',
+    path:'stroke-dasharray = pathLength；stroke-dashoffset 從 pathLength → 0（完整描繪）',
+    dur:'3', del:'0.5', stag:'0',
+    notes:'使用 getTotalLength() 獲取路徑長度；pathLength 設為 1 簡化計算'
+  },
+  wave: {
+    element:'幾何形狀', count:'少量 (3–10)', motion:'波浪波動', easing:'ease-in-out',
+    trigger:'自動循環', loop:'無限循環', style:'玻璃擬態', tech:'CSS Animation',
+    path:'多層 sine 波形，各層 translateX 偏移不同相位，疊加產生流動感',
+    dur:'4', del:'0', stag:'0.4',
+    notes:'使用 clip-path: polygon() 定義波形；每層透明度 0.3–0.6；blur backdrop-filter'
+  },
+  morph: {
+    element:'幾何形狀', count:'單一', motion:'路徑跟隨', easing:'cubic-bezier',
+    trigger:'click', loop:'ping-pong', style:'扁平幾何', tech:'GSAP',
+    path:'SVG path d 屬性從圓形 → 三角形 → 矩形 morphing',
+    dur:'0.8', del:'0', stag:'0',
+    notes:'使用 GSAP MorphSVGPlugin；點擊時正向執行，再次點擊反向；顏色同步過渡'
+  },
+  counter: {
+    element:'數字字元', count:'少量 (3–10)', motion:'淡入淡出 fade', easing:'ease-out',
+    trigger:'scroll進入視窗', loop:'單次執行', style:'黑白高對比', tech:'GSAP',
+    path:'數值從 0 遞增至目標值，數字跳動滾動效果',
+    dur:'2', del:'0.3', stag:'0.2',
+    notes:'使用 GSAP CountTo 或 gsap.to({val:0}, {val:目標值, onUpdate})；千位符號格式化'
+  }
+};
+
+function applyTemplate(key) {
+  const t = templates[key];
+  // Apply chips
+  const chipMap = {
+    element: t.element, count: t.count, motion: t.motion,
+    easing: t.easing, trigger: t.trigger, loop: t.loop,
+    style: t.style, tech: t.tech
+  };
+  for (const [group, value] of Object.entries(chipMap)) {
+    const chips = document.querySelectorAll(`#chips-${group} .chip`);
+    chips.forEach(c => c.classList.remove('active'));
+    chips.forEach(c => {
+      if (c.textContent.trim() === value) c.classList.add('active');
+    });
+    state[group] = value;
+  }
+
+  // Set range values
+  document.getElementById('duration').value = t.dur;
+  document.getElementById('dur-val').textContent = t.dur + 's';
+  document.getElementById('delay').value = t.del;
+  document.getElementById('delay-val').textContent = t.del + 's';
+  document.getElementById('stagger').value = t.stag;
+  document.getElementById('stagger-val').textContent = t.stag + 's';
+
+  document.getElementById('motion-path').value = t.path;
+  document.getElementById('extra-notes').value = t.notes || '';
+
+  generatePrompt();
+
+  document.getElementById('output-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
